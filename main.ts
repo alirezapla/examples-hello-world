@@ -1,18 +1,28 @@
+const connectedClients = new Set();
+
 Deno.serve((req) => {
-  if (req.headers.get("upgrade") != "websocket") {
-    return new Response("Server is running! Send a message via WebSocket.");
+  if (req.headers.get("upgrade") !== "websocket") {
+    return new Response(`
+      <button onclick="ws.send('on')">Turn ON</button>
+      <button onclick="ws.send('off')">Turn OFF</button>
+      <script>
+        const ws = new WebSocket('ws://' + location.host);
+        ws.onmessage = (e) => alert('From ESP: ' + e.data);
+      </script>
+    `, { headers: { "content-type": "text/html; charset=utf-8" } });
   }
 
   const { socket, response } = Deno.upgradeWebSocket(req);
 
-  socket.onopen = () => console.log("ESP8266 Connected!");
+  socket.onopen = () => connectedClients.add(socket);
   
   socket.onmessage = (e) => {
-    console.log("Message from ESP8266:", e.data);
+    for (const client of connectedClients) {
+      if (client !== socket) client.send(e.data);
+    }
   };
 
-  socket.onclose = () => console.log("ESP8266 Disconnected!");
-  socket.onerror = (e) => console.error("Socket Error:", e);
+  socket.onclose = () => connectedClients.delete(socket);
 
   return response;
 });
